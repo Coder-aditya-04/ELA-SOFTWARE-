@@ -1,0 +1,245 @@
+import { useMemo, useState } from 'react';
+import { computeGst, type GstBasis, type PaymentMode, type Student } from '@ela/shared';
+import { collectPayment } from '../lib/payments';
+import { formatCurrency, todayISO } from '../lib/format';
+import { Chip } from './Chip';
+
+const MODE_OPTIONS: Array<{ value: PaymentMode; label: string }> = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'upi', label: 'UPI' },
+  { value: 'cheque', label: 'Cheque' },
+  { value: 'bank_transfer', label: 'Bank transfer' },
+];
+
+export function CollectPaymentModal({
+  student,
+  onClose,
+  onCollected,
+}: {
+  student: Student;
+  onClose: () => void;
+  onCollected: () => void;
+}) {
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(todayISO());
+  const [mode, setMode] = useState<PaymentMode>('cash');
+  const [gstOn, setGstOn] = useState(false);
+  const [rate, setRate] = useState('18');
+  const [sac, setSac] = useState('999293');
+  const [basis, setBasis] = useState<GstBasis>('exclusive');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const numAmount = Number(amount) || 0;
+  const numRate = Number(rate) || 0;
+
+  const preview = useMemo(
+    () => computeGst(numAmount, gstOn ? numRate : null, gstOn ? basis : null, student.state),
+    [numAmount, gstOn, numRate, basis, student.state]
+  );
+
+  const interState = student.state.trim().toLowerCase() !== 'maharashtra';
+
+  async function submit() {
+    if (numAmount <= 0) {
+      setError('Enter an amount greater than zero');
+      return;
+    }
+    if (gstOn && (numRate <= 0 || numRate > 28)) {
+      setError('GST rate must be between 0 and 28');
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      await collectPayment({
+        studentId: student.id,
+        amount: numAmount,
+        mode,
+        paidOn: date,
+        gstApplied: gstOn,
+        gstRate: gstOn ? numRate : null,
+        gstBasis: gstOn ? basis : null,
+        sac: gstOn ? sac : null,
+      });
+      onCollected();
+    } catch (err) {
+      setError((err as { message?: string }).message ?? 'Could not collect payment');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(6,16,32,0.62)] p-5 backdrop-blur-md">
+      <div className="animate-riseIn flex max-h-[88vh] w-full max-w-[520px] flex-col overflow-y-auto rounded-card border-b-[3px] border-b-brand bg-surface">
+        <div className="flex items-center justify-between gap-3 border-b border-line-2 p-5">
+          <div>
+            <div className="font-display text-xl font-semibold tracking-tight">
+              Collect payment
+            </div>
+            <div className="mt-0.5 text-xs text-muted">{student.name}</div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-[34px] w-[34px] rounded-card border-0 bg-tint text-lg text-muted"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-4 p-5">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3.5">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium uppercase tracking-wide text-muted">
+                Amount
+              </span>
+              <input
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="1000"
+                className="h-[46px] rounded-card border border-field-line px-3 font-mono text-base"
+              />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium uppercase tracking-wide text-muted">Date</span>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="h-[46px] rounded-card border border-field-line px-3 font-mono text-[15px]"
+              />
+            </label>
+          </div>
+
+          <div>
+            <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
+              Mode
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {MODE_OPTIONS.map((m) => (
+                <Chip key={m.value} active={mode === m.value} onClick={() => setMode(m.value)}>
+                  {m.label}
+                </Chip>
+              ))}
+            </div>
+          </div>
+
+          <label className="flex items-center gap-3 rounded-card border border-line bg-surface-2 p-3.5">
+            <input
+              type="checkbox"
+              checked={gstOn}
+              onChange={(e) => setGstOn(e.target.checked)}
+              className="h-5 w-5 accent-brand"
+            />
+            <div>
+              <div className="text-sm font-medium">Apply GST</div>
+              <div className="text-xs text-muted">Only then can a tax invoice be made.</div>
+            </div>
+          </label>
+
+          {gstOn && (
+            <div className="flex flex-col gap-3.5">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3.5">
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium uppercase tracking-wide text-muted">
+                    Rate %
+                  </span>
+                  <input
+                    inputMode="decimal"
+                    value={rate}
+                    onChange={(e) => setRate(e.target.value)}
+                    className="h-11 rounded-card border border-field-line px-3 font-mono text-[15px]"
+                  />
+                </label>
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium uppercase tracking-wide text-muted">
+                    SAC code
+                  </span>
+                  <input
+                    value={sac}
+                    onChange={(e) => setSac(e.target.value)}
+                    className="h-11 rounded-card border border-field-line px-3 font-mono text-[15px]"
+                  />
+                </label>
+              </div>
+
+              <div>
+                <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
+                  Amount is
+                </div>
+                <div className="flex gap-2">
+                  {(['exclusive', 'inclusive'] as GstBasis[]).map((b) => (
+                    <Chip key={b} active={basis === b} onClick={() => setBasis(b)}>
+                      {b === 'exclusive' ? 'Exclusive of GST' : 'Inclusive of GST'}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-card border border-line bg-surface-2 p-4 font-mono text-sm">
+                <div className="flex justify-between gap-3">
+                  <span className="text-muted">Taxable value</span>
+                  <span>{formatCurrency(preview.taxable)}</span>
+                </div>
+                {interState ? (
+                  <div className="mt-2 flex justify-between gap-3">
+                    <span className="text-muted">IGST {numRate}%</span>
+                    <span>{formatCurrency(preview.igst)}</span>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mt-2 flex justify-between gap-3">
+                      <span className="text-muted">CGST {numRate / 2}%</span>
+                      <span>{formatCurrency(preview.cgst)}</span>
+                    </div>
+                    <div className="mt-2 flex justify-between gap-3">
+                      <span className="text-muted">SGST {numRate / 2}%</span>
+                      <span>{formatCurrency(preview.sgst)}</span>
+                    </div>
+                  </>
+                )}
+                <div className="my-3 h-px bg-line" />
+                <div className="flex justify-between gap-3 font-medium">
+                  <span>Total</span>
+                  <span>{formatCurrency(preview.total)}</span>
+                </div>
+              </div>
+              <div className="text-xs text-muted">
+                {interState
+                  ? `${student.state} is outside Maharashtra — IGST applies.`
+                  : `${student.state || 'Maharashtra'} — CGST + SGST applies.`}
+              </div>
+            </div>
+          )}
+
+          {error && (
+            <div className="rounded-card border border-accent border-l-[3px] bg-[rgba(239,91,52,0.10)] px-3.5 py-3 text-sm">
+              ⚠️ {error}
+            </div>
+          )}
+        </div>
+
+        <div className="flex justify-end gap-2.5 border-t border-line-2 p-5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-11 border-0 bg-transparent px-4 text-sm text-muted"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={submit}
+            className="h-11 rounded-card border-0 bg-brand px-[18px] text-sm font-semibold text-white hover:bg-brand-2 disabled:opacity-60"
+          >
+            {submitting ? 'Collecting…' : 'Collect payment'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

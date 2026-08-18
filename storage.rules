@@ -1,0 +1,16 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /students/{studentId}/{fileName} {
+      function staff() { return request.auth != null && request.auth.token.role in ['director', 'counsellor']; }
+      function ownStudent() { return request.auth != null && request.auth.token.role == 'student' && request.auth.token.studentId == studentId; }
+
+      allow read: if staff() || ownStudent();
+      allow write: if (staff() || ownStudent())
+                   && request.resource.size < 10 * 1024 * 1024
+                   && request.resource.contentType.matches('application/pdf|image/jpeg|image/png');
+      allow delete: if request.auth != null && request.auth.token.role == 'director';
+    }
+    match /{allPaths=**} { allow read, write: if false; }
+  }
+}

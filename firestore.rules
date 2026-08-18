@@ -1,0 +1,75 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function role()     { return signedIn() ? request.auth.token.role : 'none'; }
+    function director() { return role() == 'director'; }
+    function staff()    { return role() == 'director' || role() == 'counsellor'; }
+    // a student's token only ever grants access to their own student record
+    function ownStudent(id) { return role() == 'student' && request.auth.token.studentId == id; }
+
+    match /users/{uid} {
+      allow get:    if signedIn() && (request.auth.uid == uid || director());
+      allow list:   if director();
+      allow write:  if false;              // Cloud Functions only
+    }
+
+    match /students/{id} {
+      allow read:   if staff() || ownStudent(id);
+      allow create: if staff()
+                    && request.resource.data.state is string
+                    && request.resource.data.state.size() > 0
+                    && request.resource.data.paidAmount == 0
+                    && request.resource.data.pendingAmount == request.resource.data.totalFee;
+      // staff may edit the student, but never the money fields — a student can never write their own record
+      allow update: if staff()
+                    && !request.resource.data.diff(resource.data).affectedKeys()
+                          .hasAny(['paidAmount', 'pendingAmount']);
+      allow delete: if director();
+
+      match /documents/{docId} {
+        allow read:   if staff() || ownStudent(id);
+        allow create: if staff() || ownStudent(id);
+        allow update: if staff();
+        allow delete: if director();
+      }
+    }
+
+    match /payments/{id} {
+      allow read:  if staff();
+      allow write: if false;               // Cloud Functions only
+    }
+
+    match /counters/{id} {
+      allow read, write: if false;         // Cloud Functions only
+    }
+
+    match /batches/{id} {
+      allow read:  if staff();
+      allow write: if director();
+    }
+
+    match /attendance/{id} {
+      allow read: if staff();
+      allow create, update: if staff();
+      allow delete: if director();
+    }
+
+    match /expenses/{id} {
+      allow read, write: if director();    // counsellors never see expenses
+    }
+
+    match /settings/{id} {
+      allow read:  if staff();
+      allow write: if director();
+    }
+
+    match /audit/{id} {
+      allow read:  if director();
+      allow write: if false;
+    }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}

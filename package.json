@@ -1,0 +1,19 @@
+{
+  "name": "ela-erp",
+  "private": true,
+  "workspaces": [
+    "web",
+    "functions",
+    "shared"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=web",
+    "build": "npm run build --workspace=shared && npm run build --workspace=web && npm run build --workspace=functions",
+    "emulators": "firebase emulators:start",
+    "seed:director": "tsx scripts/seedDirector.ts",
+    "seed:counters": "tsx scripts/seedCounters.ts"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2"
+  }
+}
