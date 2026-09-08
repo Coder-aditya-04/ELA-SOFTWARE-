@@ -17,6 +17,30 @@ async function requireStaff(auth: CallableRequest['auth']) {
   }
 }
 
+/**
+ * Wraps Auth user creation so a real, expected failure (someone re-submitting
+ * the same email) shows up to the client as a clear message instead of the
+ * generic "internal" the callable framework falls back to for any error
+ * that isn't already an HttpsError.
+ */
+async function createAuthUser(input: { email: string; password: string; displayName: string }) {
+  try {
+    return await getAuth().createUser(input);
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    if (code === 'auth/email-already-exists') {
+      throw new HttpsError('already-exists', 'An account with this email already exists.');
+    }
+    if (code === 'auth/invalid-email') {
+      throw new HttpsError('invalid-argument', "That doesn't look like a valid email address.");
+    }
+    if (code === 'auth/invalid-password') {
+      throw new HttpsError('invalid-argument', 'Password must be at least 6 characters.');
+    }
+    throw err;
+  }
+}
+
 export const createCounsellor = onCall(
   { region: REGION, maxInstances: 3, enforceAppCheck: true },
   async (req) => {
@@ -37,11 +61,7 @@ export const createCounsellor = onCall(
       throw new HttpsError('invalid-argument', 'Password must be at least 8 characters');
     }
 
-    const user = await getAuth().createUser({
-      email,
-      password: tempPassword,
-      displayName: name,
-    });
+    const user = await createAuthUser({ email, password: tempPassword, displayName: name });
     await getAuth().setCustomUserClaims(user.uid, { role: 'counsellor' });
 
     await getFirestore().doc(`users/${user.uid}`).set({
@@ -69,6 +89,36 @@ export const setCounsellorActive = onCall(
     await getAuth().updateUser(uid, { disabled: !active });
     await getFirestore().doc(`users/${uid}`).update({ active });
     if (!active) await getAuth().revokeRefreshTokens(uid); // kill the cached token
+    return { ok: true };
+  }
+);
+
+/**
+ * Lets the director reset a counsellor's password herself when someone's
+ * locked out, without needing console access or a developer. Scoped to
+ * counsellor accounts only — never usable on a director account, so it
+ * can't become an accidental self-lockout or takeover path.
+ */
+export const resetCounsellorPassword = onCall(
+  { region: REGION, maxInstances: 3, enforceAppCheck: true },
+  async (req) => {
+    await requireDirector(req.auth);
+    const { uid, newPassword } = req.data as { uid: string; newPassword: string };
+
+    if (typeof uid !== 'string' || !uid) {
+      throw new HttpsError('invalid-argument', 'Missing user');
+    }
+    if (typeof newPassword !== 'string' || newPassword.length < 8) {
+      throw new HttpsError('invalid-argument', 'Password must be at least 8 characters');
+    }
+
+    const userSnap = await getFirestore().doc(`users/${uid}`).get();
+    if (!userSnap.exists || userSnap.data()!.role !== 'counsellor') {
+      throw new HttpsError('failed-precondition', 'Only counsellor passwords can be reset here');
+    }
+
+    await getAuth().updateUser(uid, { password: newPassword });
+    await getAuth().revokeRefreshTokens(uid); // any device signed in with the old password is logged out
     return { ok: true };
   }
 );
@@ -114,11 +164,7 @@ export const createStudentLogin = onCall(
       throw new HttpsError('failed-precondition', 'This student already has a login');
     }
 
-    const user = await getAuth().createUser({
-      email,
-      password: tempPassword,
-      displayName: student.name,
-    });
+    const user = await createAuthUser({ email, password: tempPassword, displayName: student.name });
     await getAuth().setCustomUserClaims(user.uid, { role: 'student', studentId });
 
     await studentRef.update({

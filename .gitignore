@@ -1,10 +1,11 @@
 node_modules/
 dist/
-lib/
+/functions/lib/
 .DS_Store
 
 # secrets
 scripts/serviceAccountKey.json
+Backup-codes-*.txt
 *.env
 .env
 .env.local

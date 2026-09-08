@@ -2,7 +2,7 @@ export const INSTITUTE = {
   legalName: 'English Learning Academy & Study Abroad Consultancy',
   shortName: 'English Learning Academy',
   gstin: '27AMLPK9236D1ZV',
-  pan: 'AMLP9236D',
+  pan: 'AMLPK9236D',
   address:
     '07 Shantivan Society, Model Colony Circle, Opp College Road Police Station, College Road, Nashik 422005',
   city: 'Nashik',

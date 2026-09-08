@@ -102,20 +102,19 @@ export function NewEnquiry() {
   const installments = watch('installments');
 
   const [batches, setBatches] = useState<Batch[]>([]);
+  // study-abroad students pick from IELTS batches (no "study_abroad" batches exist on their own)
+  const batchProgram = program === 'study_abroad' ? 'ielts' : program;
   useEffect(() => {
-    if (program !== 'english_speaking' && program !== 'ielts') {
-      setBatches([]);
-      setValue('batchId', null);
-      return;
-    }
-    listBatches({ activeOnly: true, program, mode: program === 'english_speaking' ? mode : undefined }).then(
-      (list) => {
-        setBatches(list);
-        if (batchId && !list.some((b) => b.id === batchId)) setValue('batchId', null);
-      }
-    );
+    listBatches({
+      activeOnly: true,
+      program: batchProgram,
+      mode: batchProgram === 'english_speaking' ? mode : undefined,
+    }).then((list) => {
+      setBatches(list);
+      if (batchId && !list.some((b) => b.id === batchId)) setValue('batchId', null);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [program, mode]);
+  }, [batchProgram, mode]);
 
   const allocated = installments.reduce((sum, i) => sum + (Number(i.amount) || 0), 0);
   const unallocated = (Number(totalFee) || 0) - allocated;
@@ -321,28 +320,28 @@ export function NewEnquiry() {
           </div>
         )}
 
-        {(program === 'english_speaking' || program === 'ielts') && (
-          <div className="mt-[18px]">
-            <div className={`${fieldLabel} mb-2`}>Batch (optional)</div>
-            {batches.length === 0 ? (
-              <p className="m-0 text-sm text-muted">
-                No active batches for this program{program === 'english_speaking' && !mode ? ' — pick a mode first' : ''} yet.
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                <Chip active={batchId === null} onClick={() => setValue('batchId', null)}>
-                  No batch yet
-                </Chip>
-                {batches.map((b) => (
-                  <Chip key={b.id} active={batchId === b.id} onClick={() => setValue('batchId', b.id)}>
-                    {b.name}
-                    {b.timing ? ` · ${b.timing}` : ''}
-                  </Chip>
-                ))}
-              </div>
-            )}
+        <div className="mt-[18px]">
+          <div className={`${fieldLabel} mb-2`}>
+            Batch (optional){program === 'study_abroad' ? ' — IELTS prep' : ''}
           </div>
-        )}
+          {batches.length === 0 ? (
+            <p className="m-0 text-sm text-muted">
+              No active batches for this program{batchProgram === 'english_speaking' && !mode ? ' — pick a mode first' : ''} yet.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Chip active={batchId === null} onClick={() => setValue('batchId', null)}>
+                No batch yet
+              </Chip>
+              {batches.map((b) => (
+                <Chip key={b.id} active={batchId === b.id} onClick={() => setValue('batchId', b.id)}>
+                  {b.name}
+                  {b.timing ? ` · ${b.timing}` : ''}
+                </Chip>
+              ))}
+            </div>
+          )}
+        </div>
 
         <div className="mt-[18px] grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3.5">
           <label className="flex flex-col gap-1.5">

@@ -16,6 +16,6 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/attendance', icon: '✅', label: 'Attendance' },
   { to: '/reminders', icon: '🔔', label: 'Reminders' },
   { to: '/expenses', icon: '💰', label: 'Expenses', roles: ['director'] },
-  { to: '/reports', icon: '📊', label: 'Reports' },
+  { to: '/reports', icon: '📊', label: 'Reports', roles: ['director'] },
   { to: '/counsellors', icon: '👥', label: 'Counsellors', roles: ['director'] },
 ];

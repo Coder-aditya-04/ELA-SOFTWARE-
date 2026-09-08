@@ -97,6 +97,9 @@ const styles = StyleSheet.create({
   },
   stampText: { fontFamily: 'Archivo', fontWeight: 700, fontSize: 10, letterSpacing: 1 },
   stampSub: { fontFamily: 'IBM Plex Mono', fontSize: 7, marginTop: 2 },
+  declarationRow: { padding: 10, borderBottomWidth: 1, borderBottomColor: INK },
+  declarationLabel: { fontSize: 8, letterSpacing: 1, textTransform: 'uppercase', color: '#555555', marginBottom: 3 },
+  declarationText: { fontSize: 8, lineHeight: 1.4, color: '#333333' },
   bottomRow: { flexDirection: 'row' },
   bankCell: { flex: 1, padding: 10, borderRightWidth: 1, borderRightColor: INK },
   signCell: {
@@ -139,9 +142,14 @@ export function TaxInvoice({ payment }: TaxInvoiceProps) {
                 Bill No. <Text style={styles.mono}>{payment.invoiceNo}</Text>
               </Text>
             </View>
-            <View style={styles.metaCellLast}>
+            <View style={styles.metaCell}>
               <Text>
                 Invoice date <Text style={styles.mono}>{formatDate(payment.paidOn)}</Text>
+              </Text>
+            </View>
+            <View style={styles.metaCellLast}>
+              <Text>
+                Place of supply <Text style={styles.mono}>{payment.studentState}</Text>
               </Text>
             </View>
           </View>
@@ -236,6 +244,14 @@ export function TaxInvoice({ payment }: TaxInvoiceProps) {
                 <Text style={styles.mono}>{formatCurrency(payment.total)}</Text>
               </View>
             </View>
+          </View>
+
+          <View style={styles.declarationRow}>
+            <Text style={styles.declarationLabel}>Declaration</Text>
+            <Text style={styles.declarationText}>
+              We declare that this invoice shows the actual price of the services described and
+              that all particulars are true and correct.
+            </Text>
           </View>
 
           <View style={styles.bottomRow}>

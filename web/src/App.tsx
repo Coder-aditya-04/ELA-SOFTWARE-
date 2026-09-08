@@ -38,10 +38,10 @@ export default function App() {
                   <Route path="fees" element={<Fees />} />
                   <Route path="attendance" element={<Attendance />} />
                   <Route path="reminders" element={<Reminders />} />
-                  <Route path="reports" element={<Reports />} />
 
                   <Route element={<RequireRole roles={['director']} />}>
                     <Route path="expenses" element={<Expenses />} />
+                    <Route path="reports" element={<Reports />} />
                     <Route path="counsellors" element={<Counsellors />} />
                   </Route>
                 </Route>

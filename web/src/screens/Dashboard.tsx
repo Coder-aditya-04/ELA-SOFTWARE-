@@ -14,15 +14,18 @@ export function Dashboard() {
 
   const [summary, setSummary] = useState<ReportsSummary | null>(null);
   const [activeEnquiries, setActiveEnquiries] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const fy = currentFy();
-    Promise.all([fetchReportsSummary(fy), countEnquiries({ status: 'enquiry' })]).then(
-      ([s, count]) => {
+    Promise.all([fetchReportsSummary(fy), countEnquiries({ status: 'enquiry' })])
+      .then(([s, count]) => {
         setSummary(s);
         setActiveEnquiries(count);
-      }
-    );
+      })
+      .catch((err) => {
+        setError((err as { message?: string }).message ?? 'Could not load dashboard data');
+      });
   }, []);
 
   const thisMonthKey = todayISO().slice(0, 7);
@@ -63,18 +66,28 @@ export function Dashboard() {
         </button>
       </div>
 
+      {error && (
+        <div className="rounded-card border border-accent border-l-[3px] bg-[rgba(239,91,52,0.10)] p-4 text-sm">
+          ⚠️ {error}
+        </div>
+      )}
+
       <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3.5">
-        <KpiCard
-          label="Collected this month"
-          value={thisMonth ? formatCurrency(thisMonth.collected) : '…'}
-        />
+        {role === 'director' && (
+          <KpiCard
+            label="Collected this month"
+            value={thisMonth ? formatCurrency(thisMonth.collected) : '…'}
+          />
+        )}
         <KpiCard label="Admissions this month" value={thisMonth ? String(thisMonth.admissions) : '…'} />
-        <KpiCard
-          label="Pending"
-          value={summary ? formatCurrency(summary.pending) : '…'}
-          tone="warning"
-          onClick={() => navigate('/students')}
-        />
+        {role === 'director' && (
+          <KpiCard
+            label="Pending"
+            value={summary ? formatCurrency(summary.pending) : '…'}
+            tone="warning"
+            onClick={() => navigate('/students')}
+          />
+        )}
         <KpiCard
           label="Active enquiries"
           value={activeEnquiries === null ? '…' : String(activeEnquiries)}
@@ -83,27 +96,29 @@ export function Dashboard() {
         />
       </div>
 
-      <div className="overflow-hidden rounded-card border border-line border-b-[3px] border-b-brand bg-surface shadow-card backdrop-blur-glass">
-        <div className="flex items-center justify-between gap-3 border-b border-line-2 p-4">
-          <h2 className="m-0 font-display text-xl font-semibold tracking-tight">
-            Month-wise collection
-          </h2>
-          <button
-            type="button"
-            onClick={() => navigate('/reports')}
-            className="text-xs font-semibold text-brand-2 hover:underline"
-          >
-            Full reports →
-          </button>
+      {role === 'director' && (
+        <div className="overflow-hidden rounded-card border border-line border-b-[3px] border-b-brand bg-surface shadow-card backdrop-blur-glass">
+          <div className="flex items-center justify-between gap-3 border-b border-line-2 p-4">
+            <h2 className="m-0 font-display text-xl font-semibold tracking-tight">
+              Month-wise collection
+            </h2>
+            <button
+              type="button"
+              onClick={() => navigate('/reports')}
+              className="text-xs font-semibold text-brand-2 hover:underline"
+            >
+              Full reports →
+            </button>
+          </div>
+          <div className="p-4">
+            {summary ? (
+              <MonthlyCollectionChart months={summary.months} />
+            ) : (
+              <div className="py-10 text-center text-sm text-muted">Loading…</div>
+            )}
+          </div>
         </div>
-        <div className="p-4">
-          {summary ? (
-            <MonthlyCollectionChart months={summary.months} />
-          ) : (
-            <div className="py-10 text-center text-sm text-muted">Loading…</div>
-          )}
-        </div>
-      </div>
+      )}
 
       {role === 'director' && <AuditPanel />}
     </div>

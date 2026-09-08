@@ -267,6 +267,38 @@ object` at an import that's actually fine. Fix: stop the dev server and
 restart with `npm run dev -- --force` (or delete `web/node_modules/.vite`).
 Hit this once in this phase; not an app bug.
 
+**Added after go-live planning: self-service counsellor password reset.**
+`resetCounsellorPassword` (director-only, same `requireDirector` guard as
+`createCounsellor`) calls `auth.updateUser(uid, { password })` then
+`revokeRefreshTokens` so any device signed in under the old password is
+logged out immediately. It's hard-gated to `role === 'counsellor'` by
+reading `users/{uid}` first — calling it against a director's own uid
+fails with `failed-precondition`, so it can never become a self-lockout or
+takeover path. UI lives on the Counsellors screen as a "Reset password"
+link next to the active/deactivated toggle, reusing the same
+generate-password/copy/success pattern as `CreateStudentLoginModal`. This
+closes the "no forgot-password flow" gap from the go-live checklist — for
+counsellors specifically, since that's the case that actually blocks
+someone's workday; the director's own account still resets via Firebase
+Console.
+
+**Real bug caught during verification, not code — a testing-process
+miss:** the first verification pass called `resetCounsellorPassword` with
+`enforceAppCheck: true` still on, from a local dev client with no real App
+Check token configured, and got `functions/unauthenticated` back — which
+looked exactly like a broken auth check, since the emulator's own log
+showed `"auth":"VALID"` for the same request. Direct-SDK testing (bypassing
+the UI) reproduced it identically, and testing the untouched, previously-
+verified `setCounsellorActive` the same way failed with the *identical*
+error — proving it wasn't new-code specific. Root cause: App Check
+enforcement rejects locally with this exact "unauthenticated" message
+whenever `VITE_RECAPTCHA_SITE_KEY` is empty (the normal state for local
+dev), which every earlier phase has been temporarily toggling off before
+testing — this pass just forgot to. Toggled `enforceAppCheck: false` for
+the one new function, re-verified (reset works, old password rejected,
+new password works, director-account guard rejects with
+`failed-precondition`), then restored `true` before finishing.
+
 ### Study Abroad student portal (Phase 8)
 
 Added mid-build, after Phase 6: Study Abroad students get their own

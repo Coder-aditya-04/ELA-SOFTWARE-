@@ -7,10 +7,12 @@ import {
 } from '../lib/counsellors';
 import { formatCurrency } from '../lib/format';
 import { CounsellorModal } from '../components/CounsellorModal';
+import { ResetPasswordModal } from '../components/ResetPasswordModal';
 
 interface Row extends StaffUser {
   students: number | null;
   collected: number | null;
+  statsFailed?: boolean;
 }
 
 export function Counsellors() {
@@ -18,6 +20,7 @@ export function Counsellors() {
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
   const [togglingUid, setTogglingUid] = useState<string | null>(null);
+  const [resetTarget, setResetTarget] = useState<Row | null>(null);
 
   async function load() {
     setLoading(true);
@@ -26,10 +29,16 @@ export function Counsellors() {
     setLoading(false);
     // stats load per-row after the list renders, so the table isn't blocked on N queries
     users.forEach(async (u) => {
-      const stats = await getCounsellorStats(u.uid);
-      setRows((prev) =>
-        prev.map((r) => (r.uid === u.uid ? { ...r, students: stats.students, collected: stats.collected } : r))
-      );
+      try {
+        const stats = await getCounsellorStats(u.uid);
+        setRows((prev) =>
+          prev.map((r) => (r.uid === u.uid ? { ...r, students: stats.students, collected: stats.collected } : r))
+        );
+      } catch (err) {
+        // eslint-disable-next-line no-console
+        console.error(`Could not load stats for ${u.name}:`, err);
+        setRows((prev) => prev.map((r) => (r.uid === u.uid ? { ...r, statsFailed: true } : r)));
+      }
     });
   }
 
@@ -91,10 +100,10 @@ export function Counsellors() {
                     </span>
                   </td>
                   <td className="px-4 py-2.5 text-right font-mono">
-                    {r.students === null ? '…' : r.students}
+                    {r.statsFailed ? '—' : r.students === null ? '…' : r.students}
                   </td>
                   <td className="px-4 py-2.5 text-right font-mono">
-                    {r.collected === null ? '…' : formatCurrency(r.collected)}
+                    {r.statsFailed ? '—' : r.collected === null ? '…' : formatCurrency(r.collected)}
                   </td>
                   <td className="px-4 py-2.5">
                     {r.role === 'director' ? (
@@ -116,6 +125,13 @@ export function Counsellors() {
                           />
                         </button>
                         <span className="text-xs text-muted">{r.active ? 'Active' : 'Deactivated'}</span>
+                        <button
+                          type="button"
+                          onClick={() => setResetTarget(r)}
+                          className="text-xs font-semibold text-brand-2 hover:underline"
+                        >
+                          Reset password
+                        </button>
                       </div>
                     )}
                   </td>
@@ -140,6 +156,15 @@ export function Counsellors() {
             setShowAdd(false);
             load();
           }}
+        />
+      )}
+
+      {resetTarget && (
+        <ResetPasswordModal
+          uid={resetTarget.uid}
+          name={resetTarget.name}
+          onClose={() => setResetTarget(null)}
+          onDone={() => setResetTarget(null)}
         />
       )}
     </div>

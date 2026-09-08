@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useAuth } from '../context/AuthContext';
 import { Chip } from '../components/Chip';
 import { ZipExportButton } from '../components/ZipExportButton';
 import { MonthlyCollectionChart } from '../components/MonthlyCollectionChart';
@@ -12,24 +11,59 @@ import {
 } from '../lib/reports';
 import { downloadPaymentsCsv } from '../lib/csvExport';
 import { exportReceiptsZip, exportTaxInvoicesZip } from '../lib/zipExport';
+import { getStudent } from '../lib/students';
 import { formatCurrency, formatDate } from '../lib/format';
 
 export function Reports() {
-  const { role } = useAuth();
   const [fy, setFy] = useState(currentFy());
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
   const [summary, setSummary] = useState<ReportsSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [csvExporting, setCsvExporting] = useState(false);
+
+  const hasCustomRange = !!(customFrom || customTo);
+  const fyRange = fyToRange(fy);
+  const from = customFrom || fyRange.from;
+  const to = customTo || fyRange.to;
 
   useEffect(() => {
     setLoading(true);
-    fetchReportsSummary(fy).then((s) => {
-      setSummary(s);
-      setLoading(false);
-    });
-  }, [fy]);
+    setError(null);
+    fetchReportsSummary(fy, { includeExpenses: true, range: { from, to } })
+      .then((s) => {
+        setSummary(s);
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError((err as { message?: string }).message ?? 'Could not load reports');
+        setLoading(false);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fy, from, to]);
 
-  const { from, to } = fyToRange(fy);
   const rangeLabel = `${formatDate(from)} – ${formatDate(to)}`;
+  const fileLabel = hasCustomRange ? `${from}_to_${to}` : fy;
+
+  async function handleCsvExport() {
+    if (!summary) return;
+    setCsvExporting(true);
+    try {
+      const invoiced = summary.payments.filter((p) => !!p.invoiceNo);
+      const uniqueStudentIds = [...new Set(invoiced.map((p) => p.studentId))];
+      const balanceByStudentId = new Map<string, number>();
+      await Promise.all(
+        uniqueStudentIds.map(async (id) => {
+          const s = await getStudent(id);
+          if (s) balanceByStudentId.set(id, s.pendingAmount);
+        })
+      );
+      downloadPaymentsCsv(summary.payments, balanceByStudentId, from, to);
+    } finally {
+      setCsvExporting(false);
+    }
+  }
 
   return (
     <div className="flex flex-col gap-[18px]" data-screen-label="Reports">
@@ -40,14 +74,51 @@ export function Reports() {
         </div>
         <div className="flex flex-wrap gap-2">
           {recentFys(3).map((f) => (
-            <Chip key={f} active={fy === f} onClick={() => setFy(f)}>
+            <Chip key={f} active={!hasCustomRange && fy === f} onClick={() => { setFy(f); setCustomFrom(''); setCustomTo(''); }}>
               FY {f}
             </Chip>
           ))}
         </div>
       </div>
 
-      {loading || !summary ? (
+      <div className="flex flex-wrap items-end gap-3 rounded-card border border-line bg-surface p-4 shadow-card backdrop-blur-glass">
+        <label className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium uppercase tracking-wide text-muted">From</span>
+          <input
+            type="date"
+            value={customFrom}
+            onChange={(e) => setCustomFrom(e.target.value)}
+            className="h-10 rounded-card border border-field-line px-2.5 font-mono text-sm"
+          />
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium uppercase tracking-wide text-muted">To</span>
+          <input
+            type="date"
+            value={customTo}
+            onChange={(e) => setCustomTo(e.target.value)}
+            className="h-10 rounded-card border border-field-line px-2.5 font-mono text-sm"
+          />
+        </label>
+        {hasCustomRange && (
+          <button
+            type="button"
+            onClick={() => {
+              setCustomFrom('');
+              setCustomTo('');
+            }}
+            className="h-10 rounded-pill border border-line bg-transparent px-3.5 text-sm font-semibold text-muted hover:bg-tint"
+          >
+            Clear — back to FY {fy}
+          </button>
+        )}
+      </div>
+
+      {error ? (
+        <div className="rounded-card border border-accent border-l-[3px] bg-[rgba(239,91,52,0.10)] p-4 text-sm">
+          ⚠️ {error}
+        </div>
+      ) : loading || !summary ? (
         <div className="p-8 text-center text-sm text-muted">Loading…</div>
       ) : (
         <>
@@ -60,12 +131,12 @@ export function Reports() {
               value={formatCurrency(summary.pending)}
               tone="warning"
             />
-            {role === 'director' && (
-              <>
-                <SummaryCard label="Expenses" value="—" sub="Ships in Phase 7" tone="muted" />
-                <SummaryCard label="Net" value="—" sub="Ships in Phase 7" tone="muted" />
-              </>
-            )}
+            <SummaryCard label="Expenses" value={formatCurrency(summary.expenses)} />
+            <SummaryCard
+              label="Net"
+              value={formatCurrency(summary.net)}
+              tone={summary.net < 0 ? 'warning' : undefined}
+            />
           </div>
 
           <div className="overflow-hidden rounded-card border border-line border-b-[3px] border-b-brand bg-surface shadow-card backdrop-blur-glass">
@@ -113,11 +184,11 @@ export function Reports() {
             </span>
             <button
               type="button"
-              disabled={summary.payments.length === 0}
-              onClick={() => downloadPaymentsCsv(summary.payments, from, to)}
+              disabled={csvExporting || summary.payments.filter((p) => !!p.invoiceNo).length === 0}
+              onClick={handleCsvExport}
               className="h-11 rounded-card border-0 bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-2 disabled:opacity-50"
             >
-              ⤓ Download CSV
+              {csvExporting ? 'Preparing…' : '⤓ Download CSV'}
             </button>
             <ZipExportButton
               label="⤓ All receipts (ZIP)"
@@ -125,7 +196,7 @@ export function Reports() {
               run={(onProgress, isCancelled) =>
                 exportReceiptsZip(
                   summary.payments.filter((p) => !p.cancelled),
-                  `ELA_receipts_${fy}.zip`,
+                  `ELA_receipts_${fileLabel}.zip`,
                   onProgress,
                   isCancelled
                 )
@@ -137,7 +208,7 @@ export function Reports() {
               run={(onProgress, isCancelled) =>
                 exportTaxInvoicesZip(
                   summary.payments.filter((p) => !p.cancelled),
-                  `ELA_tax_invoices_${fy}.zip`,
+                  `ELA_tax_invoices_${fileLabel}.zip`,
                   onProgress,
                   isCancelled
                 )

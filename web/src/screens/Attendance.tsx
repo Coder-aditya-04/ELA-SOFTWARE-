@@ -6,6 +6,7 @@ import { listStudentsInBatch } from '../lib/students';
 import { getAttendanceDay, saveAttendanceDay } from '../lib/attendance';
 import { todayISO } from '../lib/format';
 import { BatchModal } from '../components/BatchModal';
+import { DeleteBatchModal } from '../components/DeleteBatchModal';
 import { Chip } from '../components/Chip';
 
 function initialsOf(name: string): string {
@@ -15,7 +16,7 @@ function initialsOf(name: string): string {
 }
 
 export function Attendance() {
-  const { user, role } = useAuth();
+  const { user } = useAuth();
   const [batches, setBatches] = useState<Batch[]>([]);
   const [batchId, setBatchId] = useState<string | null>(null);
   const [date, setDate] = useState(todayISO());
@@ -26,6 +27,7 @@ export function Attendance() {
   const [saving, setSaving] = useState(false);
   const [showNewBatch, setShowNewBatch] = useState(false);
   const [editingBatch, setEditingBatch] = useState<Batch | null>(null);
+  const [deletingBatch, setDeletingBatch] = useState<Batch | null>(null);
 
   async function loadBatches() {
     const list = await listBatches({ activeOnly: true });
@@ -115,25 +117,30 @@ export function Attendance() {
             {batches.length === 0 && (
               <span className="text-sm text-muted">No active batches yet.</span>
             )}
-            {role === 'director' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setShowNewBatch(true)}
-                  className="h-9 rounded-pill border border-field-line bg-surface px-3.5 text-sm font-semibold text-brand hover:bg-tint"
-                >
-                  ＋ New batch
-                </button>
-                {batch && (
-                  <button
-                    type="button"
-                    onClick={() => setEditingBatch(batch)}
-                    className="h-9 rounded-pill border border-line bg-transparent px-3.5 text-sm font-semibold text-muted hover:bg-tint"
-                  >
-                    Edit batch
-                  </button>
-                )}
-              </>
+            <button
+              type="button"
+              onClick={() => setShowNewBatch(true)}
+              className="h-9 rounded-pill border border-field-line bg-surface px-3.5 text-sm font-semibold text-brand hover:bg-tint"
+            >
+              ＋ New batch
+            </button>
+            {batch && (
+              <button
+                type="button"
+                onClick={() => setEditingBatch(batch)}
+                className="h-9 rounded-pill border border-line bg-transparent px-3.5 text-sm font-semibold text-muted hover:bg-tint"
+              >
+                Edit batch
+              </button>
+            )}
+            {batch && (
+              <button
+                type="button"
+                onClick={() => setDeletingBatch(batch)}
+                className="h-9 rounded-pill border border-accent bg-transparent px-3.5 text-sm font-semibold text-accent hover:bg-[rgba(239,91,52,0.08)]"
+              >
+                Delete batch
+              </button>
             )}
           </div>
         </div>
@@ -251,6 +258,18 @@ export function Attendance() {
           onClose={() => setEditingBatch(null)}
           onSaved={() => {
             setEditingBatch(null);
+            loadBatches();
+          }}
+        />
+      )}
+
+      {deletingBatch && (
+        <DeleteBatchModal
+          batch={deletingBatch}
+          onClose={() => setDeletingBatch(null)}
+          onDeleted={() => {
+            setDeletingBatch(null);
+            setBatchId(null);
             loadBatches();
           }}
         />

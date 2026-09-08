@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { computeGst, type GstBasis, type PaymentMode, type Student } from '@ela/shared';
-import { collectPayment } from '../lib/payments';
+import { computeGst, type GstBasis, type Payment, type PaymentMode, type Student } from '@ela/shared';
+import { collectPayment, cancelPayment } from '../lib/payments';
 import { formatCurrency, todayISO } from '../lib/format';
 import { Chip } from './Chip';
 
@@ -13,20 +13,23 @@ const MODE_OPTIONS: Array<{ value: PaymentMode; label: string }> = [
 
 export function CollectPaymentModal({
   student,
+  correcting,
   onClose,
   onCollected,
 }: {
   student: Student;
+  /** Set to re-collect a payment correctly and cancel the original in one step. */
+  correcting?: Payment;
   onClose: () => void;
   onCollected: () => void;
 }) {
-  const [amount, setAmount] = useState('');
-  const [date, setDate] = useState(todayISO());
-  const [mode, setMode] = useState<PaymentMode>('cash');
-  const [gstOn, setGstOn] = useState(false);
-  const [rate, setRate] = useState('18');
-  const [sac, setSac] = useState('999293');
-  const [basis, setBasis] = useState<GstBasis>('exclusive');
+  const [amount, setAmount] = useState(correcting ? String(correcting.amount) : '');
+  const [date, setDate] = useState(correcting?.paidOn ?? todayISO());
+  const [mode, setMode] = useState<PaymentMode>(correcting?.mode ?? 'cash');
+  const [gstOn, setGstOn] = useState(correcting?.gstApplied ?? false);
+  const [rate, setRate] = useState(correcting?.gstRate ? String(correcting.gstRate) : '18');
+  const [sac, setSac] = useState(correcting?.sac ?? '999293');
+  const [basis, setBasis] = useState<GstBasis>(correcting?.gstBasis ?? 'exclusive');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,7 +55,7 @@ export function CollectPaymentModal({
     setError(null);
     setSubmitting(true);
     try {
-      await collectPayment({
+      const result = await collectPayment({
         studentId: student.id,
         amount: numAmount,
         mode,
@@ -62,6 +65,12 @@ export function CollectPaymentModal({
         gstBasis: gstOn ? basis : null,
         sac: gstOn ? sac : null,
       });
+      if (correcting) {
+        await cancelPayment(
+          correcting.id,
+          `Corrected — replaced by receipt ${result.receiptNo}`
+        );
+      }
       onCollected();
     } catch (err) {
       setError((err as { message?: string }).message ?? 'Could not collect payment');
@@ -76,7 +85,7 @@ export function CollectPaymentModal({
         <div className="flex items-center justify-between gap-3 border-b border-line-2 p-5">
           <div>
             <div className="font-display text-xl font-semibold tracking-tight">
-              Collect payment
+              {correcting ? 'Correct payment' : 'Collect payment'}
             </div>
             <div className="mt-0.5 text-xs text-muted">{student.name}</div>
           </div>
@@ -88,6 +97,15 @@ export function CollectPaymentModal({
             ✕
           </button>
         </div>
+
+        {correcting && (
+          <div className="mx-5 mt-4 rounded-card border border-accent border-l-[3px] bg-[rgba(239,91,52,0.10)] px-3.5 py-3 text-sm leading-relaxed">
+            ⚠️ Fix whatever was wrong below, then save. This collects a <b>new</b> corrected
+            payment (its own receipt{correcting.gstApplied || gstOn ? '/invoice' : ''} number) and
+            automatically cancels receipt <b>{correcting.receiptNo}</b> — it never edits an
+            already-issued receipt in place.
+          </div>
+        )}
 
         <div className="flex flex-col gap-4 p-5">
           <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3.5">
@@ -236,7 +254,13 @@ export function CollectPaymentModal({
             onClick={submit}
             className="h-11 rounded-card border-0 bg-brand px-[18px] text-sm font-semibold text-white hover:bg-brand-2 disabled:opacity-60"
           >
-            {submitting ? 'Collecting…' : 'Collect payment'}
+            {submitting
+              ? correcting
+                ? 'Saving correction…'
+                : 'Collecting…'
+              : correcting
+                ? 'Save correction'
+                : 'Collect payment'}
           </button>
         </div>
       </div>

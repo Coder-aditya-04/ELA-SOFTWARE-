@@ -47,7 +47,7 @@ service cloud.firestore {
 
     match /batches/{id} {
       allow read:  if staff();
-      allow write: if director();
+      allow write: if staff();
     }
 
     match /attendance/{id} {

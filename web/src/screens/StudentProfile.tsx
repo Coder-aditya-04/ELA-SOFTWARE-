@@ -22,6 +22,8 @@ import { AbroadStageTracker } from '../components/AbroadStageTracker';
 import { DocumentUploader } from '../components/DocumentUploader';
 import { DocumentList } from '../components/DocumentList';
 import { CreateStudentLoginModal } from '../components/CreateStudentLoginModal';
+import { EditStudentModal } from '../components/EditStudentModal';
+import { DeleteStudentModal } from '../components/DeleteStudentModal';
 
 type TabKey = 'overview' | 'fees' | 'attendance' | 'abroad' | 'documents';
 
@@ -35,12 +37,15 @@ interface AttendanceStats {
 export function StudentProfile() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   const [student, setStudent] = useState<Student | null | undefined>(undefined);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [tab, setTab] = useState<TabKey>('overview');
   const [showPayModal, setShowPayModal] = useState(false);
+  const [correctingPayment, setCorrectingPayment] = useState<Payment | null>(null);
   const [showLoginModal, setShowLoginModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [documents, setDocuments] = useState<StudentDocument[] | undefined>(undefined);
   const [attendanceStats, setAttendanceStats] = useState<AttendanceStats | null | undefined>(
     undefined
@@ -235,6 +240,22 @@ export function StudentProfile() {
             {student.program === 'study_abroad' && (
               <Row label="Countries" value={student.countries.join(', ') || '—'} />
             )}
+            <button
+              type="button"
+              onClick={() => setShowEditModal(true)}
+              className="mt-2 h-[42px] w-full rounded-card border border-line bg-tint text-sm font-semibold text-brand hover:brightness-105"
+            >
+              Edit details
+            </button>
+            {role === 'director' && (
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(true)}
+                className="h-[42px] w-full rounded-card border border-accent bg-transparent text-sm font-semibold text-accent hover:bg-[rgba(239,91,52,0.08)]"
+              >
+                Delete student
+              </button>
+            )}
           </Card>
           <Card title="Fee position" accent="#F5B301">
             <Row label="Total fee" value={formatCurrency(student.totalFee)} mono />
@@ -308,7 +329,18 @@ export function StudentProfile() {
                           {p.cancelled ? (
                             <StatusPill status="dropped" />
                           ) : (
-                            <DocumentDownloadButtons payment={p} />
+                            <div className="flex items-center justify-end gap-2">
+                              <DocumentDownloadButtons payment={p} />
+                              {role === 'director' && (
+                                <button
+                                  type="button"
+                                  onClick={() => setCorrectingPayment(p)}
+                                  className="h-8 rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-muted hover:bg-tint"
+                                >
+                                  Correct
+                                </button>
+                              )}
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -503,6 +535,37 @@ export function StudentProfile() {
           student={student}
           onClose={() => setShowPayModal(false)}
           onCollected={handleCollected}
+        />
+      )}
+
+      {correctingPayment && (
+        <CollectPaymentModal
+          student={student}
+          correcting={correctingPayment}
+          onClose={() => setCorrectingPayment(null)}
+          onCollected={() => {
+            setCorrectingPayment(null);
+            reload();
+          }}
+        />
+      )}
+
+      {showEditModal && (
+        <EditStudentModal
+          student={student}
+          onClose={() => setShowEditModal(false)}
+          onSaved={() => {
+            setShowEditModal(false);
+            reload();
+          }}
+        />
+      )}
+
+      {showDeleteModal && (
+        <DeleteStudentModal
+          student={student}
+          onClose={() => setShowDeleteModal(false)}
+          onDeleted={() => navigate('/students')}
         />
       )}
     </div>
