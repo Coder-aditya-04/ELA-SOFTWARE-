@@ -32,6 +32,11 @@ export function CollectPaymentModal({
   const [basis, setBasis] = useState<GstBasis>(correcting?.gstBasis ?? 'exclusive');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pastDateOk, setPastDateOk] = useState(false);
+
+  // Receipt and invoice numbers are handed out in the order payments are
+  // saved, so a back-dated entry lands out of date order in both series.
+  const isPastDate = date < todayISO();
 
   const numAmount = Number(amount) || 0;
   const numRate = Number(rate) || 0;
@@ -50,6 +55,10 @@ export function CollectPaymentModal({
     }
     if (gstOn && (numRate <= 0 || numRate > 28)) {
       setError('GST rate must be between 0 and 28');
+      return;
+    }
+    if (isPastDate && !pastDateOk) {
+      setError('Tick the box to confirm saving with a past date');
       return;
     }
     setError(null);
@@ -126,11 +135,34 @@ export function CollectPaymentModal({
               <input
                 type="date"
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                onChange={(e) => {
+                  setDate(e.target.value);
+                  setPastDateOk(false);
+                }}
                 className="h-[46px] rounded-card border border-field-line px-3 font-mono text-[15px]"
               />
             </label>
           </div>
+
+          {isPastDate && (
+            <div className="rounded-card border border-[rgba(245,179,1,0.45)] border-l-[3px] border-l-gold bg-[rgba(245,179,1,0.12)] px-3.5 py-3 text-sm leading-relaxed">
+              <div className="font-semibold text-[#8A6300]">⚠️ This date is in the past</div>
+              <p className="m-0 mt-1 text-ink">
+                The receipt{gstOn ? ' and invoice' : ''} will still get the <b>next number</b>, so
+                it will sit out of date order — your CA may see it as a missing number in that
+                month. Use today's date unless the money was really received on this earlier day.
+              </p>
+              <label className="mt-2.5 flex items-center gap-2.5 font-medium">
+                <input
+                  type="checkbox"
+                  checked={pastDateOk}
+                  onChange={(e) => setPastDateOk(e.target.checked)}
+                  className="h-[18px] w-[18px] accent-brand"
+                />
+                Yes, the money was received on {date.split('-').reverse().join('/')}
+              </label>
+            </div>
+          )}
 
           <div>
             <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
@@ -250,7 +282,7 @@ export function CollectPaymentModal({
           </button>
           <button
             type="button"
-            disabled={submitting}
+            disabled={submitting || (isPastDate && !pastDateOk)}
             onClick={submit}
             className="h-11 rounded-card border-0 bg-brand px-[18px] text-sm font-semibold text-white hover:bg-brand-2 disabled:opacity-60"
           >
